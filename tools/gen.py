@@ -386,10 +386,9 @@ cars = [[round(X(2010),2),round(Z(z),2)] for z in (475,750,1025)]
 trees = [[round(X(-60),2),round(Z(z),2)] for z in (170,330,450,560,700,860,1040)] + [[round(X(x),2),round(Z(1180),2)] for x in (1260,1460,1600)]
 people = [ {'x':round(X(1720),2),'z':round(Z(330),2),'y':0,'ry':-1.57},{'x':round(X(1300),2),'z':round(Z(720),2),'y':FL[1],'ry':0.6},
            {'x':round(X(1550),2),'z':round(Z(800),2),'y':FL[3],'ry':2.5},{'x':round(X(-30),2),'z':round(Z(620),2),'y':0,'ry':1.2}]
-tank = {'x':round(X(800),2),'z':round(Z(420),2),'y':FL[5]}
 round_ = {'x':round(ROUND['x'],2),'y':round(ROUND['y'],2),'z':round(ROUND['z'],2),'r':ROUND['r']}
 spawn = {'x':round(X(1900),2),'z':round(Z(190),2),'ry':1.57}
-data = {'FL':FL,'boxes':boxes,'labels':lab,'site':site,'cars':cars,'trees':trees,'people':people,'spawn':spawn,'tank':tank,'round':round_,'doors':doors}
+data = {'FL':FL,'boxes':boxes,'labels':lab,'site':site,'cars':cars,'trees':trees,'people':people,'spawn':spawn,'round':round_,'doors':doors}
 json.dump(data, open(os.path.join(OUT,'house.json'),'w'), ensure_ascii=False, separators=(',',':'))
 print(len(boxes),'boxes')
 

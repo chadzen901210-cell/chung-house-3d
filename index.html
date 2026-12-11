@@ -393,14 +393,6 @@ function setPhoto(on) {
 $('#bPhoto').onclick = () => setPhoto(!photo);
 orbit.addEventListener('change', () => { if (photo && pt) pt.updateCamera(); });
 document.querySelectorAll('#floors button,#bDusk').forEach(b => b.addEventListener('click', () => { if (photo) { setPhoto(false); setPhoto(true); } }));
-
-// ---- water tank on roof ----
-{
-  const t = data.tank, steel = new THREE.MeshStandardMaterial({color: 0xd9dcdf, roughness: .35, metalness: .6});
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(.6, .6, 1.3, 28), steel); tank.position.set(t.x, t.y + .55 + .65, t.z); tank.castShadow = true;
-  const stand = new THREE.Mesh(new THREE.BoxGeometry(1.4, .55, 1.4), M.dark); stand.position.set(t.x, t.y + .275, t.z); stand.castShadow = true;
-  groups[5].add(tank, stand);
-}
 // ---- showcase spin & dusk lighting ----
 const hemi = scene.children.find(o => o.isHemisphereLight);
 orbit.autoRotate = true; orbit.autoRotateSpeed = 1.1;
