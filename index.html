@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>鍾宅 3D 模型</title>
+<meta name="description" content="平和厝段鍾宅三層住宅的 3D 模型,可旋轉檢視、單獨看各樓層、用 175 公分視角第一人稱走動,並量測距離。">
+<style>
+/* VOICE: calm architect's model viewer, quiet chrome so the house leads
+   IDEA: a white study model on a site board
+   PICTURE: the full-screen 3D scene itself
+   COLOUR and TYPE: warm white model, ink #1d2327 panels, terracotta #c8553d for the active control; Noto Sans TC
+   LAYOUT: canvas full bleed, toolbar along the top, help card bottom-left, stacks on phones */
+:root{--ink:#1d2327;--panel:rgba(255,255,255,.92);--line:#d9d6cf;--acc:#c8553d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#dfe7ec;color:var(--ink);font:15px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.bar{position:fixed;top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+.bar>*{pointer-events:auto}
+h1{font-size:18px;margin:0 6px 0 0;padding:8px 12px;background:var(--panel);border-radius:10px;white-space:nowrap}
+.grp{display:flex;background:var(--panel);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+button,.dl{font:inherit;font-size:14px;border:0;background:transparent;color:var(--ink);padding:0 12px;min-height:40px;border-radius:8px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+button:hover,.dl:hover{background:#eee9e1}
+button:focus-visible,.dl:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.on{background:var(--acc);color:#fff}
+.card{position:fixed;left:10px;bottom:10px;max-width:min(380px,calc(100% - 20px));background:var(--panel);border-radius:12px;padding:12px 14px;font-size:13.5px}
+.card b{font-size:14px}
+.card p{margin:4px 0}
+#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(29,35,39,.85);color:#fff;padding:14px 18px;border-radius:12px;display:none;text-align:center;max-width:90vw}
+#cross{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;display:none;pointer-events:none}
+#cross::before,#cross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#cross::before{left:6px;top:0;width:2px;height:14px}#cross::after{top:6px;left:0;height:2px;width:14px}
+#hud{position:fixed;right:10px;bottom:10px;background:var(--panel);border-radius:10px;padding:8px 12px;font-size:13px;white-space:nowrap}
+#joy{position:fixed;left:24px;bottom:24px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid rgba(255,255,255,.7);display:none;pointer-events:none}
+#joy i{position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.85)}
+#hide{float:right;min-height:28px;padding:0 8px}
+@media(max-width:600px){h1{font-size:16px}.card{display:none}.card.show{display:block}button,.dl{padding:0 9px;font-size:13px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="bar">
+  <h1>鍾宅 3D 模型</h1>
+  <div class="grp" id="floors">
+    <button data-f="all" class="on">全部</button><button data-f="1">1F</button><button data-f="2">2F</button><button data-f="3">3F</button><button data-f="4">屋頂</button>
+  </div>
+  <div class="grp">
+    <button id="bSpin" class="on">環繞展示</button><button id="bDusk">黃昏</button><button id="bFP">第一人稱</button><button id="bMeasure">量測</button>
+  </div>
+  <div class="grp">
+    <button id="bLab" class="on">房名</button><button id="bRef" class="on">參照物</button><button id="bGrid">1m 格線</button><button id="bHelp">說明</button>
+  </div>
+  <div class="grp"><a class="dl" href="house.glb" download>下載 GLB</a><a class="dl" href="house.zip" download>下載 OBJ</a></div>
+</div>
+<div class="card" id="card">
+  <button id="hide" aria-label="關閉說明">✕</button>
+  <b>怎麼看</b>
+  <p>拖曳旋轉、滾輪或雙指縮放、右鍵或雙指拖曳平移。上方可只看某一層。</p>
+  <p><b>第一人稱</b>:眼睛高度 163 公分(約 175 公分男生平視)。電腦用 W A S D 或方向鍵走、滑鼠看、Shift 跑、Esc 離開;手機左下拖曳走路、右半邊拖曳轉頭。可以走樓梯上下樓。</p>
+  <p><b>量測</b>:點兩個位置顯示距離(公尺)。</p>
+  <p><b>參照物</b>:175 公分人形、4.6 公尺轎車、樹。</p>
+  <p style="color:#6b6f72">依「平和厝段鍾宅平立面圖」(和裕建築師事務所)描繪的量體模型。平面尺寸誤差約 ±15 公分;樓高照立面圖(1F 390、2F 360、3F 360 公分);窗戶高度、內牆與外牆材質為推估。</p>
+</div>
+<div id="hint"></div><div id="cross"></div><div id="hud"></div><div id="joy"><i></i></div>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from './lib/OrbitControls.js';
+import {mergeGeometries} from './lib/BufferGeometryUtils.js';
+{
+const $ = s => document.querySelector(s);
+const hud = $('#hud'), hint = $('#hint');
+hud.textContent = '載入模型中…';
+const data = await (await fetch('house.json')).json();
+const FL = data.FL;
+
+const renderer = new THREE.WebGLRenderer({canvas: $('#c'), antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdfe7ec);
+scene.fog = new THREE.Fog(0xdfe7ec, 80, 220);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 500);
+const C = new THREE.Vector3(7.5, 4, 5.5);   // house centre
+camera.position.set(C.x + 20, 15, C.z + 22);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.target.copy(C); orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.495; orbit.update();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f7a, 1.6));
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+sun.position.set(C.x - 18, 30, C.z + 14); sun.target.position.copy(C);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 80});
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+
+const M = {
+  wall: new THREE.MeshStandardMaterial({color: 0xf6f5f1, roughness: .85}),
+  dark: new THREE.MeshStandardMaterial({color: 0x4a4a4a, roughness: .7}),
+  wood: new THREE.MeshStandardMaterial({color: 0x8c5a36, roughness: .75}),
+  led: new THREE.MeshStandardMaterial({color: 0xffe2b0, emissive: 0xffd08a, emissiveIntensity: 1.2}),
+  stoneclad: new THREE.MeshStandardMaterial({color: 0x6b6158, roughness: 1}),
+  stone: new THREE.MeshStandardMaterial({color: 0x9e988d, roughness: 1}),
+  glass: new THREE.MeshStandardMaterial({color: 0x8db4c9, roughness: .1, metalness: .1, transparent: true, opacity: .35, depthWrite: false, side: THREE.DoubleSide}),
+  doorglass: new THREE.MeshStandardMaterial({color: 0x8db4c9, roughness: .1, metalness: .1, transparent: true, opacity: .25, depthWrite: false, side: THREE.DoubleSide}),
+  rail: new THREE.MeshStandardMaterial({color: 0xb5d3e0, roughness: .1, transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide}),
+  frame: new THREE.MeshStandardMaterial({color: 0x2e2f31, roughness: .6}),
+  slab: new THREE.MeshStandardMaterial({color: 0xd9d5cd, roughness: .9}),
+  base: new THREE.MeshStandardMaterial({color: 0x8d8a85, roughness: 1}),
+  inner: new THREE.MeshStandardMaterial({color: 0xfaf8f3, roughness: .9}),
+  louver: new THREE.MeshStandardMaterial({color: 0xa06a3e, roughness: .7}),
+  stair: new THREE.MeshStandardMaterial({color: 0x8c6a4b, roughness: .7}),
+  stair2: new THREE.MeshStandardMaterial({color: 0xcfcac1, roughness: .9}),
+};
+// floors: 0 = site, 1..3 floors, 4 roof
+const groups = [0,1,2,3,4].map(() => { const g = new THREE.Group(); scene.add(g); return g; });
+const solids = [];   // meshes used for walking collision
+const byKey = {};
+for (const [f, m, x0, y0, z0, x1, y1, z1] of data.boxes) {
+  const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+  g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  (byKey[f + '|' + m] ||= []).push(g);
+}
+for (const k in byKey) {
+  const [f, m] = k.split('|');
+  const mesh = new THREE.Mesh(mergeGeometries(byKey[k]), M[m]);
+  const clear = m === 'led' || m === 'glass' || m === 'rail' || m === 'doorglass';
+  mesh.castShadow = !clear; mesh.receiveShadow = !clear;
+  groups[+f].add(mesh); solids.push(mesh);
+}
+
+// ---- site ----
+const grass = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({color: 0x9fb383, roughness: 1}));
+grass.rotation.x = -Math.PI / 2; grass.position.y = -0.02; grass.receiveShadow = true; groups[0].add(grass); solids.push(grass);
+const lot = new THREE.Shape(data.site.map(([x, z]) => new THREE.Vector2(x, -z)));
+const lotMesh = new THREE.Mesh(new THREE.ShapeGeometry(lot), new THREE.MeshStandardMaterial({color: 0xb9c89f, roughness: 1}));
+lotMesh.rotation.x = -Math.PI / 2; lotMesh.position.y = -0.01; lotMesh.receiveShadow = true; groups[0].add(lotMesh);
+const pave = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 12.4), new THREE.MeshStandardMaterial({color: 0xc9c5bd, roughness: 1}));
+pave.rotation.x = -Math.PI / 2; pave.position.set(18.3, 0, 6.2); pave.receiveShadow = true; groups[0].add(pave);
+const grid = new THREE.GridHelper(60, 60, 0x55606a, 0x7d8a94); grid.position.set(C.x, 0.005, C.z); grid.visible = false; scene.add(grid);
+// north arrow on ground
+{
+  const s = new THREE.Shape(); s.moveTo(1.2, 0); s.lineTo(-0.6, 0.6); s.lineTo(-0.2, 0); s.lineTo(-0.6, -0.6); s.closePath();
+  const n = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({color: 0x1d2327}));
+  n.rotation.x = -Math.PI / 2; n.position.set(23, 0.02, -2); groups[0].add(n);
+  const t = label('北 N', 0x1d2327, 1.4); t.position.set(25, 0.6, -2); groups[0].add(t);
+}
+
+// ---- reference objects ----
+const refs = new THREE.Group(); scene.add(refs);
+function person(color) {
+  const g = new THREE.Group(), skin = new THREE.MeshStandardMaterial({color: 0xd9a77f}), cloth = new THREE.MeshStandardMaterial({color}), dark = new THREE.MeshStandardMaterial({color: 0x2b3340});
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); };
+  add(new THREE.BoxGeometry(.13, .86, .15), dark, 0, .43, -.09); add(new THREE.BoxGeometry(.13, .86, .15), dark, 0, .43, .09);
+  add(new THREE.BoxGeometry(.24, .62, .44), cloth, 0, 1.17, 0);
+  add(new THREE.BoxGeometry(.1, .6, .1), cloth, 0, 1.15, -.28); add(new THREE.BoxGeometry(.1, .6, .1), cloth, 0, 1.15, .28);
+  add(new THREE.BoxGeometry(.08, .08, .08), skin, 0, 1.53, 0);
+  add(new THREE.SphereGeometry(.11, 16, 12), skin, 0, 1.64, 0);   // top of head at 1.75 m
+  return g;
+}
+const cols = [0x2f6db3, 0xc8553d, 0x3d8b5a, 0x7a5ca8];
+data.people.forEach((p, i) => { const h = person(cols[i % 4]); h.position.set(p.x, p.y, p.z); h.rotation.y = p.ry; (p.y > 1 ? groups[3] : refs).add(h); if (p.y > 1) h.userData.ref = true; });
+const tag = label('175 cm', 0x1d2327, 0.9); tag.position.set(data.people[0].x, 2.05, data.people[0].z); refs.add(tag);
+function car(color) {
+  const g = new THREE.Group(), body = new THREE.MeshStandardMaterial({color, roughness: .4, metalness: .3}), win = new THREE.MeshStandardMaterial({color: 0x2a3440, roughness: .2}), tire = new THREE.MeshStandardMaterial({color: 0x1a1a1a});
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  add(new THREE.BoxGeometry(4.6, .72, 1.8), body, 0, .66, 0);
+  add(new THREE.BoxGeometry(2.5, .52, 1.6), win, -.2, 1.28, 0);
+  for (const [x, z] of [[1.45, .8], [1.45, -.8], [-1.4, .8], [-1.4, -.8]]) { const w = add(new THREE.CylinderGeometry(.33, .33, .24, 20), tire, x, .33, z); w.rotation.x = Math.PI / 2; }
+  return g;
+}
+data.cars.forEach((p, i) => { const c = car([0xe8e8e6, 0x52606d, 0x8c2f2f][i]); c.position.set(p[0], 0, p[1]); refs.add(c); });
+const leaf = new THREE.MeshStandardMaterial({color: 0x557a3e, roughness: 1}), bark = new THREE.MeshStandardMaterial({color: 0x6e5440});
+for (const [x, z] of data.trees) {
+  const t = new THREE.Mesh(new THREE.CylinderGeometry(.08, .12, 1.6, 8), bark); t.position.set(x, .8, z); t.castShadow = true;
+  const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), leaf); c.position.set(x, 2.2, z); c.scale.set(1, 1.15, 1); c.castShadow = true;
+  refs.add(t, c);
+}
+
+// ---- water tank on roof ----
+{
+  const t = data.tank, steel = new THREE.MeshStandardMaterial({color: 0xd9dcdf, roughness: .35, metalness: .6});
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(.6, .6, 1.3, 28), steel); tank.position.set(t.x, t.y + .55 + .65, t.z); tank.castShadow = true;
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(1.4, .55, 1.4), M.dark); stand.position.set(t.x, t.y + .275, t.z); stand.castShadow = true;
+  groups[4].add(tank, stand);
+}
+// ---- showcase spin & dusk lighting ----
+const hemi = scene.children.find(o => o.isHemisphereLight);
+orbit.autoRotate = true; orbit.autoRotateSpeed = 1.1;
+const stopSpin = () => { orbit.autoRotate = false; $('#bSpin').classList.remove('on'); };
+$('#bSpin').onclick = () => { orbit.autoRotate = !orbit.autoRotate; $('#bSpin').classList.toggle('on', orbit.autoRotate); if (orbit.autoRotate && mode === 'fp') exitFP(); };
+renderer.domElement.addEventListener('pointerdown', () => { if (mode === 'orbit') stopSpin(); });
+renderer.domElement.addEventListener('wheel', () => stopSpin(), {passive: true});
+let dusk = false;
+$('#bDusk').onclick = () => {
+  dusk = !dusk; $('#bDusk').classList.toggle('on', dusk);
+  const sky = dusk ? 0x34405e : 0xdfe7ec; scene.background.set(sky); scene.fog.color.set(sky); document.body.style.background = dusk ? '#34405e' : '#dfe7ec';
+  hemi.intensity = dusk ? 1.0 : 1.6; hemi.color.set(dusk ? 0xaab8e0 : 0xffffff); hemi.groundColor.set(dusk ? 0x3c4436 : 0x8a8f7a);
+  sun.intensity = dusk ? .9 : 2.2; sun.color.set(dusk ? 0xffa060 : 0xfff4e0);
+  M.led.emissiveIntensity = dusk ? 6 : 1.2;
+  for (const g of [M.glass, M.doorglass]) { g.emissive.set(dusk ? 0xffc27a : 0x000000); g.emissiveIntensity = dusk ? .9 : 0; g.opacity = dusk ? .75 : (g === M.glass ? .35 : .25); }
+};
+
+// ---- labels ----
+function label(text, color = 0x1d2327, h = 0.55) {
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d'), fs = 56;
+  ctx.font = `600 ${fs}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`;
+  const w = Math.ceil(ctx.measureText(text).width) + 40; cv.width = w; cv.height = fs + 30;
+  ctx.font = `600 ${fs}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`;
+  ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.beginPath(); ctx.roundRect(0, 0, w, cv.height, 18); ctx.fill();
+  ctx.fillStyle = '#' + color.toString(16).padStart(6, '0'); ctx.textBaseline = 'middle'; ctx.fillText(text, 20, cv.height / 2 + 2);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, depthTest: false, transparent: true}));
+  sp.scale.set(h * w / cv.height, h, 1); sp.renderOrder = 10; return sp;
+}
+const labels = [];
+for (const l of data.labels) { const s = label(l.t); s.position.set(l.x, l.y, l.z); groups[l.f].add(s); labels.push(s); }
+
+// ---- floor isolation ----
+let floor = 'all';
+function showFloors() {
+  groups.forEach((g, i) => g.visible = i === 0 || floor === 'all' || +floor === i);
+  document.querySelectorAll('#floors button').forEach(b => b.classList.toggle('on', b.dataset.f === floor));
+  updLabels();
+  if (mode === 'orbit') {
+    const y = floor === 'all' ? 4 : (FL[floor] || 0) + 1;
+    orbit.target.y = y;
+  }
+}
+document.querySelectorAll('#floors button').forEach(b => b.onclick = () => { floor = b.dataset.f; showFloors(); if (mode === 'fp') placeFP(); });
+const tog = (id, fn) => { const b = $(id); b.onclick = () => { b.classList.toggle('on'); fn(b.classList.contains('on')); }; };
+let labelsOn = true;
+function updLabels() { const v = labelsOn && floor !== 'all' && mode === 'orbit'; labels.forEach(s => s.visible = v); tag.visible = mode === 'orbit'; }
+tog('#bLab', on => { labelsOn = on; updLabels(); });
+tog('#bRef', on => { refs.visible = on; groups[3].children.forEach(c => { if (c.userData.ref) c.visible = on; }); });
+tog('#bGrid', on => grid.visible = on);
+$('#bHelp').onclick = () => { $('#card').style.display = 'block'; $('#card').classList.add('show'); };
+$('#hide').onclick = () => { $('#card').style.display = 'none'; $('#card').classList.remove('show'); };
+
+// ---- measuring ----
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let measuring = false, pts = [];
+const measureG = new THREE.Group(); scene.add(measureG);
+const dotM = new THREE.MeshBasicMaterial({color: 0xc8553d, depthTest: false});
+function visibleSolids() { return solids.filter(m => m.parent.visible && m.material !== M.glass && m.material !== M.rail && m.material !== M.doorglass); }
+$('#bMeasure').onclick = () => {
+  measuring = !measuring; $('#bMeasure').classList.toggle('on', measuring); pts = []; measureG.clear();
+  hud.textContent = measuring ? '量測:點第一個位置' : hudText();
+};
+let down = null;
+renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!measuring || mode !== 'orbit' || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  ndc.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(visibleSolids(), false)[0]; if (!hit) return;
+  if (pts.length === 2) { pts = []; measureG.clear(); }
+  pts.push(hit.point.clone());
+  const d = new THREE.Mesh(new THREE.SphereGeometry(.08, 12, 8), dotM); d.position.copy(hit.point); d.renderOrder = 11; measureG.add(d);
+  if (pts.length === 2) {
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color: 0xc8553d, depthTest: false}));
+    line.renderOrder = 11; measureG.add(line);
+    const dist = pts[0].distanceTo(pts[1]), dh = Math.abs(pts[0].y - pts[1].y);
+    const t = label(`${dist.toFixed(2)} m`, 0xc8553d, .6); t.position.copy(pts[0]).lerp(pts[1], .5).add(new THREE.Vector3(0, .35, 0)); measureG.add(t);
+    hud.textContent = `距離 ${dist.toFixed(2)} m(水平 ${Math.hypot(pts[0].x - pts[1].x, pts[0].z - pts[1].z).toFixed(2)} m,高差 ${dh.toFixed(2)} m)`;
+  } else hud.textContent = '量測:點第二個位置';
+});
+
+// ---- first person ----
+const EYE = 1.63, R = 0.28;
+let mode = 'orbit', yaw = 0, pitch = 0, vy = 0;
+const feet = new THREE.Vector3(), keys = {}, joy = {x: 0, y: 0};
+const touchFP = matchMedia('(pointer:coarse)').matches;
+function hudText() { return mode === 'fp' ? `第一人稱 · 眼高 ${EYE.toFixed(2)} m · 腳下高度 ${feet.y.toFixed(2)} m` : '拖曳旋轉 · 滾輪縮放'; }
+function placeFP() {
+  const s = data.spawn;
+  if (floor === 'all' || floor === '1') { feet.set(s.x, 0, s.z); yaw = s.ry; }
+  else { const f = Math.min(+floor, 4); feet.set(8.71, FL[f] + .01, 4.22); yaw = Math.PI / 2; }
+  vy = 0; pitch = 0;
+}
+function enterFP() {
+  mode = 'fp'; orbit.enabled = false; stopSpin(); $('#bFP').classList.add('on'); $('#cross').style.display = 'block';
+  if (measuring) $('#bMeasure').click();
+  $('#card').style.display = 'none'; updLabels();
+  placeFP(); camera.fov = 70; camera.updateProjectionMatrix();
+  if (touchFP) { $('#joy').style.display = 'block'; flash('左下拖曳走路,右半邊拖曳轉頭'); }
+  else flash('點一下畫面開始 · WASD 移動 · 滑鼠看 · Esc 離開');
+  hud.textContent = hudText();
+}
+function exitFP() {
+  mode = 'orbit'; orbit.enabled = true; $('#bFP').classList.remove('on'); $('#cross').style.display = 'none'; $('#joy').style.display = 'none';
+  if (document.pointerLockElement) document.exitPointerLock();
+  camera.fov = 50; camera.updateProjectionMatrix();
+  camera.position.set(C.x + 20, 15, C.z + 22); orbit.target.copy(C); showFloors(); orbit.update();
+  hud.textContent = hudText();
+}
+$('#bFP').onclick = () => mode === 'fp' ? exitFP() : enterFP();
+let flashT;
+function flash(t) { hint.textContent = t; hint.style.display = 'block'; clearTimeout(flashT); flashT = setTimeout(() => hint.style.display = 'none', 3500); }
+renderer.domElement.addEventListener('click', () => {
+  if (mode === 'fp' && !touchFP && !document.pointerLockElement) { try { const p = renderer.domElement.requestPointerLock(); p && p.catch && p.catch(() => {}); } catch (e) {} }
+});
+let dragLook = null;   // fallback look by dragging when pointer lock is unavailable
+renderer.domElement.addEventListener('pointerdown', e => { if (mode === 'fp' && !touchFP) dragLook = [e.clientX, e.clientY]; });
+addEventListener('pointerup', () => dragLook = null);
+addEventListener('mousemove', e => {
+  if (mode !== 'fp') return;
+  let dx = 0, dy = 0;
+  if (document.pointerLockElement) { dx = e.movementX; dy = e.movementY; }
+  else if (dragLook) { dx = e.clientX - dragLook[0]; dy = e.clientY - dragLook[1]; dragLook = [e.clientX, e.clientY]; }
+  yaw -= dx * .0025; pitch = Math.max(-1.45, Math.min(1.45, pitch - dy * .0025));
+});
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Escape' && mode === 'fp' && !document.pointerLockElement) exitFP(); });
+addEventListener('keyup', e => keys[e.code] = false);
+// touch: left-bottom joystick, elsewhere look
+const touches = {};
+renderer.domElement.addEventListener('touchstart', e => {
+  if (mode !== 'fp') return;
+  for (const t of e.changedTouches) touches[t.identifier] = {sx: t.clientX, sy: t.clientY, x: t.clientX, y: t.clientY, move: t.clientX < innerWidth * .45};
+}, {passive: true});
+renderer.domElement.addEventListener('touchmove', e => {
+  if (mode !== 'fp') return; e.preventDefault();
+  for (const t of e.changedTouches) {
+    const o = touches[t.identifier]; if (!o) continue;
+    if (o.move) { joy.x = Math.max(-1, Math.min(1, (t.clientX - o.sx) / 50)); joy.y = Math.max(-1, Math.min(1, (t.clientY - o.sy) / 50)); $('#joy i').style.transform = `translate(${joy.x * 40}px,${joy.y * 40}px)`; }
+    else { yaw -= (t.clientX - o.x) * .005; pitch = Math.max(-1.45, Math.min(1.45, pitch - (t.clientY - o.y) * .005)); }
+    o.x = t.clientX; o.y = t.clientY;
+  }
+}, {passive: false});
+renderer.domElement.addEventListener('touchend', e => {
+  for (const t of e.changedTouches) { if (touches[t.identifier]?.move) { joy.x = joy.y = 0; $('#joy i').style.transform = ''; } delete touches[t.identifier]; }
+});
+const tmp = new THREE.Vector3(), dirV = new THREE.Vector3(), downV = new THREE.Vector3(0, -1, 0);
+function blocked(dx, dz) {
+  const len = Math.hypot(dx, dz); if (len < 1e-6) return false;
+  dirV.set(dx / len, 0, dz / len); const list = visibleSolids().concat(solids.filter(m => m.parent.visible && (m.material === M.glass || m.material === M.rail)));
+  for (const h of [0.45, 1.1, 1.6]) {
+    ray.set(tmp.set(feet.x, feet.y + h, feet.z), dirV); ray.far = len + R;
+    if (ray.intersectObjects(list, false).length) return true;
+  }
+  return false;
+}
+function stepFP(dt) {
+  const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
+  const str = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x;
+  const sp = (keys.ShiftLeft || keys.ShiftRight ? 3.2 : 1.4) * dt;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const dx = (fx * fwd + rx * str) * sp, dz = (fz * fwd + rz * str) * sp;
+  if (!blocked(dx, 0)) feet.x += dx;
+  if (!blocked(0, dz)) feet.z += dz;
+  ray.set(tmp.set(feet.x, feet.y + 0.45, feet.z), downV); ray.far = 60;
+  const hit = ray.intersectObjects(visibleSolids(), false)[0];
+  const g = hit ? hit.point.y : -100;
+  if (g >= feet.y - 0.03) { feet.y = g; vy = 0; }
+  else { vy -= 9.8 * dt; feet.y += vy * dt; if (feet.y < g) { feet.y = g; vy = 0; } }
+  camera.position.set(feet.x, feet.y + EYE, feet.z);
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+}
+
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+showFloors(); hud.textContent = hudText();
+window.dbg = {feet, setYaw: v => yaw = v};
+const clock = new THREE.Clock(); let hudT = 0;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05);
+  if (mode === 'fp') { stepFP(dt); if ((hudT += dt) > .25) { hudT = 0; hud.textContent = hudText(); } }
+  else orbit.update();
+  renderer.render(scene, camera);
+});
+}
+</script>
+</body>
+</html>
