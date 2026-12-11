@@ -45,7 +45,7 @@ button.on{background:var(--acc);color:#fff}
     <button data-f="all" class="on">全部</button><button data-f="1">1F</button><button data-f="2">2F</button><button data-f="3">3F</button><button data-f="4">屋頂</button>
   </div>
   <div class="grp">
-    <button id="bSpin" class="on">環繞展示</button><button id="bDusk">黃昏</button><button id="bFP">第一人稱</button><button id="bMeasure">量測</button>
+    <button id="bSpin" class="on">環繞展示</button><button id="bDusk">黃昏</button><button id="bHQ">高畫質</button><button id="bFP">第一人稱</button><button id="bMeasure">量測</button>
   </div>
   <div class="grp">
     <button id="bLab" class="on">房名</button><button id="bRef" class="on">參照物</button><button id="bGrid">1m 格線</button><button id="bHelp">說明</button>
@@ -67,6 +67,12 @@ button.on{background:var(--acc);color:#fff}
 import * as THREE from 'three';
 import {OrbitControls} from './lib/OrbitControls.js';
 import {mergeGeometries} from './lib/BufferGeometryUtils.js';
+import {EffectComposer} from './lib/jsm/postprocessing/EffectComposer.js';
+import {RenderPass} from './lib/jsm/postprocessing/RenderPass.js';
+import {GTAOPass} from './lib/jsm/postprocessing/GTAOPass.js';
+import {UnrealBloomPass} from './lib/jsm/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from './lib/jsm/postprocessing/OutputPass.js';
+import {Sky} from './lib/jsm/objects/Sky.js';
 {
 const $ = s => document.querySelector(s);
 const hud = $('#hud'), hint = $('#hint');
@@ -76,22 +82,36 @@ const FL = data.FL;
 
 const renderer = new THREE.WebGLRenderer({canvas: $('#c'), antialias: true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xdfe7ec);
-scene.fog = new THREE.Fog(0xdfe7ec, 80, 220);
+scene.fog = new THREE.Fog(0xc9d6e2, 90, 260);
+// physical sky as background and as reflection/ambient environment
+const sky = new Sky(); sky.scale.setScalar(900); scene.add(sky);
+const envScene = new THREE.Scene(), envSky = new Sky(); envSky.scale.setScalar(900); envScene.add(envSky);
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envRT = null;
+function setSky(elevDeg, azimDeg, turb, rayl) {
+  const phi = THREE.MathUtils.degToRad(90 - elevDeg), th = THREE.MathUtils.degToRad(azimDeg);
+  const dir = new THREE.Vector3().setFromSphericalCoords(1, phi, th);
+  for (const k of [sky, envSky]) { const u = k.material.uniforms; u.turbidity.value = turb; u.rayleigh.value = rayl; u.mieCoefficient.value = .004; u.mieDirectionalG.value = .85; u.sunPosition.value.copy(dir); }
+  if (envRT) envRT.dispose();
+  envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture;
+  return dir;
+}
 const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 500);
 const C = new THREE.Vector3(7.5, 4, 5.5);   // house centre
 camera.position.set(C.x + 20, 15, C.z + 22);
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.target.copy(C); orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.495; orbit.update();
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f7a, 1.6));
-const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
-sun.position.set(C.x - 18, 30, C.z + 14); sun.target.position.copy(C);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, {left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 80});
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f7a, 0.35));
+scene.environmentIntensity = 0.8;
+const sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
+function placeSun(dir) { sun.position.copy(C).addScaledVector(dir, 40); sun.target.position.copy(C); }
+placeSun(setSky(38, 55, 3, 1.2));
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, {left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 100});
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
 
@@ -101,9 +121,15 @@ const M = {
   wood: new THREE.MeshStandardMaterial({color: 0x8c5a36, roughness: .75}),
   led: new THREE.MeshStandardMaterial({color: 0xffe2b0, emissive: 0xffd08a, emissiveIntensity: 1.2}),
   stoneclad: new THREE.MeshStandardMaterial({color: 0x6b6158, roughness: 1}),
+  furn: new THREE.MeshStandardMaterial({color: 0xc9a27a, roughness: .6}),
+  fabric: new THREE.MeshStandardMaterial({color: 0x7d838a, roughness: 1}),
+  linen: new THREE.MeshStandardMaterial({color: 0xf4f1ea, roughness: .95}),
+  sanitary: new THREE.MeshStandardMaterial({color: 0xfafafa, roughness: .15}),
+  steel: new THREE.MeshStandardMaterial({color: 0xb5b8bb, roughness: .3, metalness: .7}),
+  counter: new THREE.MeshStandardMaterial({color: 0x2f3032, roughness: .25}),
   stone: new THREE.MeshStandardMaterial({color: 0x9e988d, roughness: 1}),
-  glass: new THREE.MeshStandardMaterial({color: 0x8db4c9, roughness: .1, metalness: .1, transparent: true, opacity: .35, depthWrite: false, side: THREE.DoubleSide}),
-  doorglass: new THREE.MeshStandardMaterial({color: 0x8db4c9, roughness: .1, metalness: .1, transparent: true, opacity: .25, depthWrite: false, side: THREE.DoubleSide}),
+  glass: new THREE.MeshPhysicalMaterial({color: 0x2a3a46, roughness: .02, metalness: .1, transparent: true, opacity: .72, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6}),
+  doorglass: new THREE.MeshPhysicalMaterial({color: 0x2a3a46, roughness: .02, metalness: .1, transparent: true, opacity: .62, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6}),
   rail: new THREE.MeshStandardMaterial({color: 0xb5d3e0, roughness: .1, transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide}),
   frame: new THREE.MeshStandardMaterial({color: 0x2e2f31, roughness: .6}),
   slab: new THREE.MeshStandardMaterial({color: 0xd9d5cd, roughness: .9}),
@@ -114,6 +140,25 @@ const M = {
   stair2: new THREE.MeshStandardMaterial({color: 0xcfcac1, roughness: .9}),
 };
 // floors: 0 = site, 1..3 floors, 4 roof
+// procedural textures
+function canvasTex(w, h, draw, rx = 1, ry = 1) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; return t;
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+const woodTex = (base) => canvasTex(256, 512, (g, w, h) => {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(${rnd(40, 90) | 0},${rnd(20, 45) | 0},10,${rnd(.08, .28)})`; g.lineWidth = rnd(.5, 3); const x = rnd(0, w); g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + rnd(-6, 6), h / 3, x + rnd(-6, 6), h * 2 / 3, x + rnd(-4, 4), h); g.stroke(); }
+});
+M.wood.map = woodTex('#9a6640'); M.wood.color.set(0xffffff);
+M.louver.map = woodTex('#b07a4a'); M.louver.color.set(0xffffff);
+M.stoneclad.map = canvasTex(512, 256, (g, w, h) => {
+  g.fillStyle = '#5c544c'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 22) for (let x = -rnd(0, 60); x < w; x += rnd(40, 90)) { const l = rnd(60, 120) | 0; g.fillStyle = `rgb(${l},${l * .92 | 0},${l * .84 | 0})`; g.fillRect(x + 2, y + 2, rnd(36, 86), 18); }
+}, 3, 1); M.stoneclad.color.set(0xffffff);
+for (const m of [M.wall, M.inner, M.slab]) m.envMapIntensity = .5;
+M.dark.roughness = .55; M.frame.metalness = .4; M.frame.roughness = .35;
+
 const groups = [0,1,2,3,4].map(() => { const g = new THREE.Group(); scene.add(g); return g; });
 const solids = [];   // meshes used for walking collision
 const byKey = {};
@@ -131,12 +176,14 @@ for (const k in byKey) {
 }
 
 // ---- site ----
-const grass = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({color: 0x9fb383, roughness: 1}));
+const grassTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#6f8f4c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 5000; i++) { g.fillStyle = `hsl(${rnd(75, 100)},${rnd(25, 45)}%,${rnd(25, 45)}%)`; g.fillRect(rnd(0, w), rnd(0, h), 1.5, rnd(2, 5)); } }, 120, 120);
+const grass = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({map: grassTex, roughness: 1}));
 grass.rotation.x = -Math.PI / 2; grass.position.y = -0.02; grass.receiveShadow = true; groups[0].add(grass); solids.push(grass);
 const lot = new THREE.Shape(data.site.map(([x, z]) => new THREE.Vector2(x, -z)));
-const lotMesh = new THREE.Mesh(new THREE.ShapeGeometry(lot), new THREE.MeshStandardMaterial({color: 0xb9c89f, roughness: 1}));
+const lotMesh = new THREE.Mesh(new THREE.ShapeGeometry(lot), new THREE.MeshStandardMaterial({map: grassTex, color: 0xdfeacc, roughness: 1}));
 lotMesh.rotation.x = -Math.PI / 2; lotMesh.position.y = -0.01; lotMesh.receiveShadow = true; groups[0].add(lotMesh);
-const pave = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 12.4), new THREE.MeshStandardMaterial({color: 0xc9c5bd, roughness: 1}));
+const paveTex = canvasTex(256, 256, (g, w, h) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const l = rnd(150, 185) | 0; g.fillStyle = `rgb(${l},${l - 4},${l - 10})`; g.fillRect(x * 64, y * 64, 64, 64); g.strokeStyle = 'rgba(60,55,50,.5)'; g.strokeRect(x * 64 + .5, y * 64 + .5, 63, 63); } }, 1.9, 3.1);
+const pave = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 12.4), new THREE.MeshStandardMaterial({map: paveTex, roughness: .9}));
 pave.rotation.x = -Math.PI / 2; pave.position.set(18.3, 0, 6.2); pave.receiveShadow = true; groups[0].add(pave);
 const grid = new THREE.GridHelper(60, 60, 0x55606a, 0x7d8a94); grid.position.set(C.x, 0.005, C.z); grid.visible = false; scene.add(grid);
 // north arrow on ground
@@ -144,7 +191,7 @@ const grid = new THREE.GridHelper(60, 60, 0x55606a, 0x7d8a94); grid.position.set
   const s = new THREE.Shape(); s.moveTo(1.2, 0); s.lineTo(-0.6, 0.6); s.lineTo(-0.2, 0); s.lineTo(-0.6, -0.6); s.closePath();
   const n = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({color: 0x1d2327}));
   n.rotation.x = -Math.PI / 2; n.position.set(23, 0.02, -2); groups[0].add(n);
-  const t = label('北 N', 0x1d2327, 1.4); t.position.set(25, 0.6, -2); groups[0].add(t);
+  const t = label('北 N', 0x1d2327, 1.4); t.position.set(25, 0.6, -2); groups[0].add(t); window.northTag = t;
 }
 
 // ---- reference objects ----
@@ -163,7 +210,7 @@ const cols = [0x2f6db3, 0xc8553d, 0x3d8b5a, 0x7a5ca8];
 data.people.forEach((p, i) => { const h = person(cols[i % 4]); h.position.set(p.x, p.y, p.z); h.rotation.y = p.ry; (p.y > 1 ? groups[3] : refs).add(h); if (p.y > 1) h.userData.ref = true; });
 const tag = label('175 cm', 0x1d2327, 0.9); tag.position.set(data.people[0].x, 2.05, data.people[0].z); refs.add(tag);
 function car(color) {
-  const g = new THREE.Group(), body = new THREE.MeshStandardMaterial({color, roughness: .4, metalness: .3}), win = new THREE.MeshStandardMaterial({color: 0x2a3440, roughness: .2}), tire = new THREE.MeshStandardMaterial({color: 0x1a1a1a});
+  const g = new THREE.Group(), body = new THREE.MeshPhysicalMaterial({color, roughness: .3, metalness: .5, clearcoat: 1, clearcoatRoughness: .1}), win = new THREE.MeshStandardMaterial({color: 0x1d242c, roughness: .05, metalness: .6}), tire = new THREE.MeshStandardMaterial({color: 0x1a1a1a});
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
   add(new THREE.BoxGeometry(4.6, .72, 1.8), body, 0, .66, 0);
   add(new THREE.BoxGeometry(2.5, .52, 1.6), win, -.2, 1.28, 0);
@@ -177,6 +224,19 @@ for (const [x, z] of data.trees) {
   const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), leaf); c.position.set(x, 2.2, z); c.scale.set(1, 1.15, 1); c.castShadow = true;
   refs.add(t, c);
 }
+
+// ---- post processing: ambient occlusion + glow ----
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+gtao.updateGtaoMaterial({radius: .8, distanceExponent: 1.5, thickness: 2, scale: 1.2}); gtao.blendIntensity = .9;
+composer.addPass(gtao);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .15, .4, 2.5);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+let hq = !matchMedia('(pointer:coarse)').matches;
+$('#bHQ').classList.toggle('on', hq);
+$('#bHQ').onclick = () => { hq = !hq; $('#bHQ').classList.toggle('on', hq); };
 
 // ---- water tank on roof ----
 {
@@ -193,13 +253,20 @@ $('#bSpin').onclick = () => { orbit.autoRotate = !orbit.autoRotate; $('#bSpin').
 renderer.domElement.addEventListener('pointerdown', () => { if (mode === 'orbit') stopSpin(); });
 renderer.domElement.addEventListener('wheel', () => stopSpin(), {passive: true});
 let dusk = false;
+const warm = [[16.3, 3.6, 3.5], [16.3, 3.6, 7.5], [13.8, 10.3, 6.5], [11.5, 10.3, 8.5], [18.5, 1.4, 11.8]].map(([x, y, z]) => {
+  const l = new THREE.PointLight(0xffb866, 0, 9, 2); l.position.set(x, y, z); scene.add(l); return l;
+});
 $('#bDusk').onclick = () => {
   dusk = !dusk; $('#bDusk').classList.toggle('on', dusk);
-  const sky = dusk ? 0x34405e : 0xdfe7ec; scene.background.set(sky); scene.fog.color.set(sky); document.body.style.background = dusk ? '#34405e' : '#dfe7ec';
-  hemi.intensity = dusk ? 1.0 : 1.6; hemi.color.set(dusk ? 0xaab8e0 : 0xffffff); hemi.groundColor.set(dusk ? 0x3c4436 : 0x8a8f7a);
-  sun.intensity = dusk ? .9 : 2.2; sun.color.set(dusk ? 0xffa060 : 0xfff4e0);
-  M.led.emissiveIntensity = dusk ? 6 : 1.2;
-  for (const g of [M.glass, M.doorglass]) { g.emissive.set(dusk ? 0xffc27a : 0x000000); g.emissiveIntensity = dusk ? .9 : 0; g.opacity = dusk ? .75 : (g === M.glass ? .35 : .25); }
+  if (dusk) { setSky(-1.2, 60, 6, 3); placeSun(new THREE.Vector3(.55, .22, .8).normalize()); } else placeSun(setSky(38, 55, 3, 1.2));
+  scene.fog.color.set(dusk ? 0x4d4f63 : 0xc9d6e2); document.body.style.background = dusk ? '#2b3046' : '#dfe7ec';
+  sun.intensity = dusk ? .5 : 3.2; sun.color.set(dusk ? 0xff9a55 : 0xfff1dc);
+  scene.environmentIntensity = dusk ? 1.6 : .8;
+  renderer.toneMappingExposure = dusk ? 1.0 : .85;
+  M.led.emissiveIntensity = dusk ? 14 : 1.2;
+  warm.forEach(l => l.intensity = dusk ? 14 : 0);
+  bloom.strength = dusk ? .7 : .15;
+  for (const g of [M.glass, M.doorglass]) { g.emissive.set(dusk ? 0xffbf73 : 0x000000); g.emissiveIntensity = dusk ? .7 : 0; g.opacity = dusk ? .85 : (g === M.glass ? .72 : .62); }
 };
 
 // ---- labels ----
@@ -358,16 +425,16 @@ function stepFP(dt) {
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
 }
 
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 showFloors(); hud.textContent = hudText();
-window.dbg = {feet, setYaw: v => yaw = v};
+window.dbg = {hideTags: () => { tag.visible = false; northTag.visible = false; tag.scale.set(0, 0, 0); }, feet, setYaw: v => yaw = v, view: (p, t) => { stopSpin(); camera.position.set(...p); orbit.target.set(...t); orbit.update(); }};
 const clock = new THREE.Clock(); let hudT = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05);
   if (mode === 'fp') { stepFP(dt); if ((hudT += dt) > .25) { hudT = 0; hud.textContent = hudText(); } }
   else orbit.update();
-  renderer.render(scene, camera);
+  if (hq) composer.render(); else renderer.render(scene, camera);
 });
 }
 </script>

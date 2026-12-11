@@ -2,6 +2,10 @@ newmtl base
 Kd 0.7 0.69 0.66
 d 1
 
+newmtl counter
+Kd 0.22 0.22 0.23
+d 1
+
 newmtl dark
 Kd 0.27 0.27 0.27
 d 1
@@ -10,8 +14,16 @@ newmtl doorglass
 Kd 0.55 0.7 0.8
 d 0.25
 
+newmtl fabric
+Kd 0.5 0.52 0.55
+d 1
+
 newmtl frame
 Kd 0.18 0.18 0.19
+d 1
+
+newmtl furn
+Kd 0.72 0.58 0.42
 d 1
 
 newmtl glass
@@ -26,6 +38,10 @@ newmtl led
 Kd 1 0.85 0.6
 d 1
 
+newmtl linen
+Kd 0.95 0.94 0.92
+d 1
+
 newmtl louver
 Kd 0.62 0.42 0.26
 d 1
@@ -33,6 +49,10 @@ d 1
 newmtl rail
 Kd 0.7 0.82 0.88
 d 0.3
+
+newmtl sanitary
+Kd 0.97 0.97 0.97
+d 1
 
 newmtl slab
 Kd 0.85 0.84 0.82
@@ -44,6 +64,10 @@ d 1
 
 newmtl stair2
 Kd 0.8 0.79 0.77
+d 1
+
+newmtl steel
+Kd 0.62 0.63 0.65
 d 1
 
 newmtl stoneclad
