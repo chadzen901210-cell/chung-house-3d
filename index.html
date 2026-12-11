@@ -104,7 +104,7 @@ const FL = data.FL;
 const renderer = new THREE.WebGLRenderer({canvas: $('#c'), antialias: true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc9d6e2, 90, 260);
 // physical sky as background and as reflection/ambient environment
@@ -320,7 +320,7 @@ for (const [x, z] of data.trees) tree(x, z, 3.6 + Math.random() * 1.4);
 
 // ---- operable doors ----
 const doors = [], doorMeshes = [];
-const vis = m => (m.userData.g || m.parent).visible;
+const vis = m => { const g = m.userData.g || m.parent; return g.visible && g.userData.on !== false; };
 const leafGlassM = M.glass, handleM = new THREE.MeshStandardMaterial({color: 0xb8b9bb, metalness: .9, roughness: .3});
 for (const d of data.doors || []) {
   const [ax, az] = d.p0, [bx, bz] = d.p1, w = Math.hypot(bx - ax, bz - az), g = groups[d.f];
@@ -389,7 +389,7 @@ $('#bHQ').onclick = () => { hq = !hq; $('#bHQ').classList.toggle('on', hq); };
 let pt = null, photo = false, ptReady = false;
 const coarse = matchMedia('(pointer:coarse)').matches;
 function setPhoto(on) {
-  photo = on; $('#bPhoto').classList.toggle('on', on);
+  photo = on; $('#bPhoto').classList.toggle('on', on); applyFloorVis();
   const hide = [sky, grid, measureG, tag, window.northTag, ...labels];
   if (on) {
     stopSpin(); if (mode === 'fp') exitFP();
@@ -500,10 +500,18 @@ for (const l of data.labels) { const s = label(l.t); s.position.set(l.x, l.y, l.
 const shown = {1: true, 2: true, 3: true, 4: true, 5: true};
 const allShown = () => [1, 2, 3, 4, 5].every(i => shown[i]);
 const topFloor = () => { for (let i = 5; i >= 1; i--) if (shown[i]) return i; return 0; };
-let floor = 'all';   // 'all' or the highest floor shown (used by labels / first person)
+let floor = 'all';
+// hidden floors leave the camera's view (layer 1) but still cast shadows, so sunlight stays true to the real house
+function applyFloorVis() {
+  groups.forEach((g, i) => {
+    const on = i === 0 || shown[i]; g.userData.on = on;
+    g.visible = photo ? on : true;      // the path tracer ignores layers, so hide for real there
+    g.traverse(o => o.layers.set(on ? 0 : 1));
+  });
+}   // 'all' or the highest floor shown (used by labels / first person)
 function showFloors() {
   floor = allShown() ? 'all' : String(Math.min(topFloor(), 5));
-  groups.forEach((g, i) => g.visible = i === 0 || shown[i]);
+  applyFloorVis();
   document.querySelectorAll('#floors button').forEach(b => b.classList.toggle('on', b.dataset.f === 'all' ? allShown() : shown[+b.dataset.f]));
   updLabels();
   if (mode === 'orbit') { const t = topFloor(); orbit.target.y = allShown() ? 4 : t ? Math.min(FL[t] || 12, 12) + 1 : 1; }
@@ -675,6 +683,7 @@ addEventListener('resize', resize); resize();
 showFloors(); hud.textContent = hudText();
 window.__labels = data.labels; window.dbg = {scene, doors, solids, M, THREE,  setDoor, animDoors, stepFP, keys, fpDoor, setPitch: v => pitch = v, enterFP, exitFP, camera, setPhoto, pt: () => pt, hideTags: () => { tag.visible = false; northTag.visible = false; tag.scale.set(0, 0, 0); }, feet, setYaw: v => yaw = v, view: (p, t) => { stopSpin(); camera.position.set(...p); orbit.target.set(...t); orbit.update(); }};
 const upV = new THREE.Vector3(0, 1, 0), hemiL = scene.children.find(o => o.isHemisphereLight); let indoorT = 0, indoorNow = false;
+const shadowRT = new THREE.WebGLRenderTarget(1, 1);   // tiny pass that only refreshes the sun's shadow map
 const clock = new THREE.Clock(); let hudT = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05);
@@ -687,6 +696,8 @@ renderer.setAnimationLoop(() => {
   }
   if (mode === 'fp') { stepFP(dt); if ((hudT += dt) > .25) { hudT = 0; hud.textContent = hudText(); } }
   else orbit.update();
+  // shadows are drawn by hand with layer 1 switched on, so hidden floors still block the sun
+  if (!photo) { camera.layers.enable(1); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(shadowRT); renderer.render(scene, camera); renderer.setRenderTarget(null); camera.layers.disable(1); }
   if (photo && ptReady) { pt.renderSample(); if ((hudT += dt) > .5) { hudT = 0; hud.textContent = `照片模式:已取樣 ${Math.floor(pt.samples)} 次,越久越清楚`; } }
   else if (hq) composer.render(); else renderer.render(scene, camera);
 });
