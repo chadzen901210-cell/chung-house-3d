@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>鍾宅 3D 模型</title>
-<meta name="description" content="鍾宅三層住宅的 3D 模型,可旋轉檢視、單獨看各樓層、用 175 公分視角第一人稱走動,並量測距離。">
+<title>Chung house 3D 模型</title>
+<meta name="description" content="Chung house 四層住宅的 3D 模型,可旋轉檢視、單獨看各樓層、用 175 公分視角第一人稱走動,並量測距離。">
 <style>
 /* VOICE: calm architect's model viewer, quiet chrome so the house leads
    IDEA: a white study model on a site board
@@ -34,6 +34,13 @@ button.on{background:var(--acc);color:#fff}
 #joy{position:fixed;left:24px;bottom:24px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid rgba(255,255,255,.7);display:none;pointer-events:none}
 #bDoorT{position:fixed;right:24px;bottom:40px;padding:14px 18px;border-radius:30px;border:0;background:rgba(255,255,255,.9);font-size:16px;display:none;z-index:5}
 #joy i{position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.85)}
+#sunp{position:fixed;left:10px;bottom:10px;width:min(360px,calc(100% - 20px));background:var(--panel);border-radius:12px;padding:10px 14px;font-size:13.5px;display:none;z-index:4}
+#sunp .row{display:flex;align-items:center;gap:8px;margin:4px 0;flex-wrap:wrap}
+#sunp input[type=range]{flex:1;accent-color:var(--acc);min-height:32px}
+#sunp .lab{width:34px;flex:none}
+#sunp button{min-height:32px;padding:0 9px;font-size:13px;background:#eee9e1}
+#sunp button.on{background:var(--acc);color:#fff}
+#sunInfo{font-variant-numeric:tabular-nums}
 #hide{float:right;min-height:28px;padding:0 8px}
 @media(max-width:600px){h1{font-size:16px}.card{display:none}.card.show{display:block}button,.dl{padding:0 9px;font-size:13px}}
 </style>
@@ -41,12 +48,12 @@ button.on{background:var(--acc);color:#fff}
 <body>
 <canvas id="c"></canvas>
 <div class="bar">
-  <h1>鍾宅 3D 模型</h1>
+  <h1>Chung house 3D 模型</h1>
   <div class="grp" id="floors">
-    <button data-f="all" class="on">全部</button><button data-f="1">1F</button><button data-f="2">2F</button><button data-f="3">3F</button><button data-f="4">4F</button><button data-f="5">屋頂</button>
+    <button data-f="all" class="on" title="全部打開">全部</button><button data-f="1">1F</button><button data-f="2">2F</button><button data-f="3">3F</button><button data-f="4">4F</button><button data-f="5">屋頂</button>
   </div>
   <div class="grp">
-    <button id="bSpin" class="on">環繞展示</button><button id="bDusk">黃昏</button><button id="bHQ">高畫質</button><button id="bPhoto">照片模式</button><button id="bFP">第一人稱</button><button id="bMeasure">量測</button>
+    <button id="bSpin" class="on">環繞展示</button><button id="bSun">太陽</button><button id="bDusk">黃昏</button><button id="bHQ">高畫質</button><button id="bPhoto">照片模式</button><button id="bFP">第一人稱</button><button id="bMeasure">量測</button>
   </div>
   <div class="grp">
     <button id="bLab" class="on">房名</button><button id="bRef" class="on">參照物</button><button id="bGrid">1m 格線</button><button id="bHelp">說明</button>
@@ -59,9 +66,19 @@ button.on{background:var(--acc);color:#fff}
   <p>拖曳旋轉、滾輪或雙指縮放、右鍵或雙指拖曳平移。上方可只看某一層。</p>
   <p><b>第一人稱</b>:眼睛高度 163 公分(約 175 公分男生平視)。電腦用 W A S D 或方向鍵走、滑鼠看、Shift 跑、Esc 離開;手機左下拖曳走路、右半邊拖曳轉頭。可以走樓梯上下樓,牆和家具會擋住你,樓梯井和天井有欄杆。</p>
   <p><b>開關門</b>:每扇門都能開關,方向照平面圖。第一人稱時對著門按 E(或點一下畫面、手機按「開/關門」);一般檢視時直接點門。關著的門走不過去。</p>
+  <p><b>樓層</b>:1F、2F、3F、4F、屋頂各自按一下開或關,可以自由疊著看;「全部」一次打開。</p>
+  <p><b>太陽</b>:依台灣緯度和房子座向算出太陽位置,可以選日期和時間看光影,也能把陽光關掉。</p>
   <p><b>量測</b>:點兩個位置顯示距離(公尺)。</p>
   <p><b>參照物</b>:175 公分人形、4.6 公尺轎車、樹。</p>
-  <p style="color:#6b6f72">依鍾宅平立面圖描繪的量體模型。平面尺寸誤差約 ±15 公分;樓高照立面圖(1F 390、2F 360、3F 360 公分,新增的 4F 以 330 公分推估);窗戶高度、內牆、外觀細節依渲染圖推估。</p><p><b>照片模式</b>:畫面停住時用光線追蹤慢慢算出寫實光影,越等越清楚;轉動畫面會重新計算。</p>
+  <p style="color:#6b6f72">依 Chung house 平立面圖描繪的量體模型。平面尺寸誤差約 ±15 公分;樓高照立面圖(1F 390、2F 360、3F 360 公分,新增的 4F 以 330 公分推估);窗戶高度、內牆、外觀細節依渲染圖推估。</p><p><b>照片模式</b>:畫面停住時用光線追蹤慢慢算出寫實光影,越等越清楚;轉動畫面會重新計算。</p>
+</div>
+<div id="sunp">
+  <div class="row"><b style="flex:1">太陽(台灣,北緯 24°)</b><button id="sunOn" class="on">陽光 開</button><button id="sunX" aria-label="關閉">✕</button></div>
+  <div class="row"><span class="lab">日期</span><input id="sunDay" type="range" min="1" max="365" step="1"></div>
+  <div class="row" style="margin-left:42px"><button data-d="80">春分</button><button data-d="172">夏至</button><button data-d="266">秋分</button><button data-d="355">冬至</button><button data-d="today">今天</button></div>
+  <div class="row"><span class="lab">時間</span><input id="sunT" type="range" min="300" max="1260" step="5"></div>
+  <div class="row" style="margin-left:42px"><button id="sunPlay">▶ 播一天</button><button data-t="now">現在</button></div>
+  <div id="sunInfo"></div>
 </div>
 <div id="hint"></div><div id="cross"></div><div id="hud"></div><div id="joy"><i></i></div><button id="bDoorT">開/關門</button>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/examples/jsm/":"./lib/jsm/"}}</script>
@@ -95,9 +112,9 @@ const sky = new Sky(); sky.scale.setScalar(900); scene.add(sky);
 const envScene = new THREE.Scene(), envSky = new Sky(); envSky.scale.setScalar(900); envScene.add(envSky);
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envRT = null;
-function setSky(elevDeg, azimDeg, turb, rayl) {
+function setSky(elevDeg, azimDeg, turb, rayl, dirIn) {
   const phi = THREE.MathUtils.degToRad(90 - elevDeg), th = THREE.MathUtils.degToRad(azimDeg);
-  const dir = new THREE.Vector3().setFromSphericalCoords(1, phi, th);
+  const dir = dirIn ? dirIn.clone() : new THREE.Vector3().setFromSphericalCoords(1, phi, th);
   for (const k of [sky, envSky]) { const u = k.material.uniforms; u.turbidity.value = turb; u.rayleigh.value = rayl; u.mieCoefficient.value = .004; u.mieDirectionalG.value = .85; u.sunPosition.value.copy(dir); }
   return dir;
 }
@@ -124,10 +141,11 @@ orbit.target.copy(C); orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI 
 
 scene.add(new THREE.HemisphereLight(0xfff6ea, 0x8a8f7a, 0.5));
 scene.environmentIntensity = 0.45;
+let envBase = .45, expBase = .85, amb = 1;   // amb < 1 when standing indoors: less sky light, eye adapts
 const sun = new THREE.DirectionalLight(0xfff1dc, 3.6);
 function placeSun(dir) { sun.position.copy(C).addScaledVector(dir, 40); sun.target.position.copy(C); }
 placeSun(setSky(38, 55, 3, 1.2));
-sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.camera.up.set(1, 0, 0);   // Taiwan noon sun can be straight overhead; default up (0,1,0) would break the shadow camera
 Object.assign(sun.shadow.camera, {left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 100});
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
@@ -406,16 +424,62 @@ const warm = [[16.3, 3.6, 3.5], [16.3, 3.6, 7.5], [13.8, 10.3, 6.5], [11.5, 10.3
 });
 $('#bDusk').onclick = () => {
   dusk = !dusk; $('#bDusk').classList.toggle('on', dusk);
-  if (dusk) { setSky(-1.2, 60, 6, 3); placeSun(new THREE.Vector3(.55, .22, .8).normalize()); } else placeSun(setSky(38, 55, 3, 1.2));
+  if (dusk) { setSky(-1.2, 60, 6, 3); placeSun(new THREE.Vector3(.55, .22, .8).normalize()); sun.visible = true; }
   scene.fog.color.set(dusk ? 0x4d4f63 : 0xc9d6e2); document.body.style.background = dusk ? '#2b3046' : '#dfe7ec';
   sun.intensity = dusk ? .5 : 3.6; sun.color.set(dusk ? 0xff9a55 : 0xfff1dc);
-  scene.environmentIntensity = dusk ? .6 : .45; if (!photo) scene.environment = dusk ? hdr.sunset.pm : hdr.park.pm;
-  renderer.toneMappingExposure = dusk ? 1.0 : .85;
+  envBase = dusk ? .6 : .45; if (!photo) scene.environment = dusk ? hdr.sunset.pm : hdr.park.pm;
+  expBase = dusk ? 1.0 : .85;
   M.led.emissiveIntensity = dusk ? 14 : 1.2;
   warm.forEach(l => l.intensity = dusk ? 14 : 0);
   bloom.strength = dusk ? .7 : .15;
+  if (!dusk) applySun();
   for (const g of [M.glass, M.doorglass]) { g.emissive.set(dusk ? 0xffbf73 : 0x000000); g.emissiveIntensity = dusk ? .7 : 0; g.opacity = dusk ? .85 : (g === M.glass ? .72 : .62); }
 };
+
+// ---- real sun for Taiwan (lat 24N, lon 120.7E, UTC+8); model +X = north, +Z = east ----
+const LAT = 24, LON = 120.7;
+const sunS = {day: 172, min: 600, on: true, play: false};
+{ const tw = new Date(Date.now() + 8 * 3600e3), y0 = Date.UTC(tw.getUTCFullYear(), 0, 0);
+  sunS.today = Math.floor((tw - y0) / 864e5); sunS.now = tw.getUTCHours() * 60 + tw.getUTCMinutes();
+  sunS.day = sunS.today; sunS.min = sunS.now >= 420 && sunS.now <= 1020 ? sunS.now : 600; }
+function sunPos(day, min) {   // NOAA approximation -> [altitude deg, azimuth deg from north, clockwise]
+  const g = 2 * Math.PI / 365 * (day - 1 + (min / 60 - 12) / 24);
+  const eot = 229.18 * (.000075 + .001868 * Math.cos(g) - .032077 * Math.sin(g) - .014615 * Math.cos(2 * g) - .040849 * Math.sin(2 * g));
+  const decl = .006918 - .399912 * Math.cos(g) + .070257 * Math.sin(g) - .006758 * Math.cos(2 * g) + .000907 * Math.sin(2 * g) - .002697 * Math.cos(3 * g) + .00148 * Math.sin(3 * g);
+  const tst = min + eot + 4 * LON - 60 * 8, ha = (tst / 4 - 180) * Math.PI / 180, lat = LAT * Math.PI / 180;
+  const cz = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha), zen = Math.acos(Math.max(-1, Math.min(1, cz)));
+  let az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat)) * 180 / Math.PI + 180;
+  return [90 - zen * 180 / Math.PI, (az + 360) % 360];
+}
+const compass = a => ['北', '東北', '東', '東南', '南', '西南', '西', '西北'][Math.round(a / 45) % 8];
+const fmtDate = d => { const t = new Date(Date.UTC(2026, 0, d)); return `${t.getUTCMonth() + 1} 月 ${t.getUTCDate()} 日`; };
+const fmtTime = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+let ptRestart = 0;
+function applySun() {
+  const [alt, az] = sunPos(sunS.day, sunS.min), a = alt * Math.PI / 180, z = az * Math.PI / 180;
+  const dir = new THREE.Vector3(Math.cos(a) * Math.cos(z), Math.sin(a), Math.cos(a) * Math.sin(z));
+  $('#sunInfo').textContent = `${fmtDate(sunS.day)} ${fmtTime(sunS.min)} · ` + (alt > 0 ? `太陽高度 ${alt.toFixed(0)}° · 在${compass(az)}方` : '太陽已下山');
+  $('#sunDay').value = sunS.day; $('#sunT').value = sunS.min;
+  if (dusk) return;
+  const k = THREE.MathUtils.smoothstep(alt, -2, 12), low = 1 - THREE.MathUtils.smoothstep(alt, 2, 30);
+  setSky(0, 0, 2.5 + low * 4, 1 + low * 2, dir.y > -.05 ? dir : new THREE.Vector3(dir.x, -.05, dir.z).normalize());
+  placeSun(dir.y > .02 ? dir : new THREE.Vector3(dir.x, .02, dir.z).normalize());
+  sun.visible = sunS.on && alt > -1;
+  sun.intensity = 3.6 * k; sun.color.setRGB(1, .95 - .25 * low, .86 - .42 * low);
+  envBase = .12 + .33 * THREE.MathUtils.smoothstep(alt, -6, 15);
+  if (photo && pt) { clearTimeout(ptRestart); ptRestart = setTimeout(() => { setPhoto(false); setPhoto(true); }, 300); }
+}
+function sunEdit(fn) { if (dusk) $('#bDusk').click(); fn(); applySun(); }
+$('#bSun').onclick = () => { const v = $('#sunp').style.display !== 'block'; $('#sunp').style.display = v ? 'block' : 'none'; $('#bSun').classList.toggle('on', v); if (v) $('#card').style.display = 'none'; };
+$('#sunX').onclick = () => $('#bSun').click();
+$('#sunOn').onclick = () => { sunS.on = !sunS.on; $('#sunOn').classList.toggle('on', sunS.on); $('#sunOn').textContent = sunS.on ? '陽光 開' : '陽光 關'; applySun(); if (photo && pt) { setPhoto(false); setPhoto(true); } };
+$('#sunDay').oninput = e => sunEdit(() => sunS.day = +e.target.value);
+$('#sunT').oninput = e => sunEdit(() => sunS.min = +e.target.value);
+document.querySelectorAll('#sunp [data-d]').forEach(b => b.onclick = () => sunEdit(() => sunS.day = b.dataset.d === 'today' ? sunS.today : +b.dataset.d));
+document.querySelector('#sunp [data-t]').onclick = () => sunEdit(() => { const tw = new Date(Date.now() + 8 * 3600e3); sunS.min = tw.getUTCHours() * 60 + tw.getUTCMinutes(); });
+$('#sunPlay').onclick = () => { sunS.play = !sunS.play; $('#sunPlay').classList.toggle('on', sunS.play); $('#sunPlay').textContent = sunS.play ? '❚❚ 暫停' : '▶ 播一天'; if (sunS.play) sunEdit(() => { if (sunS.min >= 1140) sunS.min = 330; }); };
+function tickSun(dt) { if (!sunS.play) return; sunS.min += dt * 60; if (sunS.min > 1170) { sunS.min = 1170; $('#sunPlay').click(); } sunS.min = Math.round(sunS.min * 10) / 10; applySun(); }
+applySun();
 
 // ---- labels ----
 function label(text, color = 0x1d2327, h = 0.55) {
@@ -433,20 +497,26 @@ const labels = [];
 for (const l of data.labels) { const s = label(l.t); s.position.set(l.x, l.y, l.z); groups[l.f].add(s); labels.push(s); }
 
 // ---- floor isolation ----
-let floor = 'all';
+const shown = {1: true, 2: true, 3: true, 4: true, 5: true};
+const allShown = () => [1, 2, 3, 4, 5].every(i => shown[i]);
+const topFloor = () => { for (let i = 5; i >= 1; i--) if (shown[i]) return i; return 0; };
+let floor = 'all';   // 'all' or the highest floor shown (used by labels / first person)
 function showFloors() {
-  groups.forEach((g, i) => g.visible = i === 0 || floor === 'all' || +floor === i);
-  document.querySelectorAll('#floors button').forEach(b => b.classList.toggle('on', b.dataset.f === floor));
+  floor = allShown() ? 'all' : String(Math.min(topFloor(), 5));
+  groups.forEach((g, i) => g.visible = i === 0 || shown[i]);
+  document.querySelectorAll('#floors button').forEach(b => b.classList.toggle('on', b.dataset.f === 'all' ? allShown() : shown[+b.dataset.f]));
   updLabels();
-  if (mode === 'orbit') {
-    const y = floor === 'all' ? 4 : (FL[floor] || 0) + 1;
-    orbit.target.y = y;
-  }
+  if (mode === 'orbit') { const t = topFloor(); orbit.target.y = allShown() ? 4 : t ? Math.min(FL[t] || 12, 12) + 1 : 1; }
 }
-document.querySelectorAll('#floors button').forEach(b => b.onclick = () => { floor = b.dataset.f; showFloors(); if (mode === 'fp') placeFP(); });
+document.querySelectorAll('#floors button').forEach(b => b.onclick = () => {
+  const f = b.dataset.f;
+  if (f === 'all') { for (const i of [1, 2, 3, 4, 5]) shown[i] = true; }
+  else shown[+f] = !shown[+f];
+  showFloors(); if (mode === 'fp') placeFP();
+});
 const tog = (id, fn) => { const b = $(id); b.onclick = () => { b.classList.toggle('on'); fn(b.classList.contains('on')); }; };
 let labelsOn = true;
-function updLabels() { const v = labelsOn && floor !== 'all' && mode === 'orbit'; labels.forEach(s => s.visible = v); tag.visible = mode === 'orbit'; }
+function updLabels() { const t = Math.min(topFloor(), 4), v = labelsOn && !allShown() && mode === 'orbit'; labels.forEach(s => s.visible = v && s.parent === groups[t]); tag.visible = mode === 'orbit'; }
 tog('#bLab', on => { labelsOn = on; updLabels(); });
 tog('#bRef', on => { refs.visible = on; groups[3].children.forEach(c => { if (c.userData.ref) c.visible = on; }); });
 tog('#bGrid', on => grid.visible = on);
@@ -491,8 +561,9 @@ const touchFP = matchMedia('(pointer:coarse)').matches;
 function hudText() { return mode === 'fp' ? `第一人稱 · 眼高 ${EYE.toFixed(2)} m · 腳下高度 ${feet.y.toFixed(2)} m` : '拖曳旋轉 · 滾輪縮放'; }
 function placeFP() {
   const s = data.spawn;
-  if (floor === 'all' || floor === '1') { feet.set(s.x, 0, s.z); yaw = s.ry; }
-  else { const f = Math.min(+floor, 4); feet.set(f === 4 ? 6.5 : 8.71, FL[f] + .01, f === 4 ? 3.6 : 4.22); yaw = Math.PI / 2; }
+  const tf = Math.min(topFloor(), 4);
+  if (floor === 'all' || tf <= 1) { feet.set(s.x, 0, s.z); yaw = s.ry; }
+  else { const f = tf; feet.set(f === 4 ? 6.5 : 8.71, FL[f] + .01, f === 4 ? 3.6 : 4.22); yaw = Math.PI / 2; }
   vy = 0; pitch = 0;
 }
 function enterFP() {
@@ -603,10 +674,17 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.s
 addEventListener('resize', resize); resize();
 showFloors(); hud.textContent = hudText();
 window.__labels = data.labels; window.dbg = {scene, doors, solids, M, THREE,  setDoor, animDoors, stepFP, keys, fpDoor, setPitch: v => pitch = v, enterFP, exitFP, camera, setPhoto, pt: () => pt, hideTags: () => { tag.visible = false; northTag.visible = false; tag.scale.set(0, 0, 0); }, feet, setYaw: v => yaw = v, view: (p, t) => { stopSpin(); camera.position.set(...p); orbit.target.set(...t); orbit.update(); }};
+const upV = new THREE.Vector3(0, 1, 0), hemiL = scene.children.find(o => o.isHemisphereLight); let indoorT = 0, indoorNow = false;
 const clock = new THREE.Clock(); let hudT = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05);
-  animDoors(dt);
+  animDoors(dt); tickSun(dt);
+  { // indoor light adaptation in first person: is there a roof above the eyes?
+    let target = 1;
+    if (mode === 'fp' && !photo) { if ((indoorT -= dt) < 0) { indoorT = .3; ray.set(camera.position, upV); ray.far = 40; indoorNow = ray.intersectObjects(visibleSolids(), false).length > 0; } target = indoorNow ? .35 : 1; }
+    amb += (target - amb) * Math.min(1, dt * 2.5);
+    hemiL.intensity = .5 * amb; scene.environmentIntensity = envBase * amb; renderer.toneMappingExposure = expBase * (1 + (1 - amb) * 1.1);
+  }
   if (mode === 'fp') { stepFP(dt); if ((hudT += dt) > .25) { hudT = 0; hud.textContent = hudText(); } }
   else orbit.update();
   if (photo && ptReady) { pt.renderSample(); if ((hudT += dt) > .5) { hudT = 0; hud.textContent = `照片模式:已取樣 ${Math.floor(pt.samples)} 次,越久越清楚`; } }

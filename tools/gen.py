@@ -1,4 +1,4 @@
-# Generates 鍾宅 massing model from hand-read plan coordinates.
+# Generates Chung house massing model from hand-read plan coordinates.
 # Plan coords: "crop px" of 250dpi render; 1px = 1.025 cm. px x: south->north, px z: west->east.
 import json, struct, math, sys, os
 OUT = sys.argv[1]
