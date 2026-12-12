@@ -67,7 +67,7 @@ button.on{background:var(--acc);color:#fff}
   <p><b>第一人稱</b>:眼睛高度 163 公分(約 175 公分男生平視)。電腦用 W A S D 或方向鍵走、滑鼠看、Shift 跑、Esc 離開;手機左下拖曳走路、右半邊拖曳轉頭。可以走樓梯上下樓,牆和家具會擋住你,樓梯井和天井有欄杆。</p>
   <p><b>開關門</b>:每扇門都能開關,方向照平面圖。第一人稱時對著門按 E(或點一下畫面、手機按「開/關門」);一般檢視時直接點門。關著的門走不過去。</p>
   <p><b>樓層</b>:1F、2F、3F、4F、屋頂各自按一下開或關,可以自由疊著看;「全部」一次打開。</p>
-  <p><b>天井光束</b>:太陽面板裡打開後,會畫出從屋頂天窗照進來的陽光和落點,並顯示此刻照到幾 m²、多亮;「天井整天統計」算當天晴天的總日照。</p>
+  <p><b>天井</b>:太陽面板會顯示此刻從屋頂天窗照進來幾 m²、落在哪一層、多亮;按「標出天井落點」會用黃色標出陽光落地的位置;「天井整天統計」算當天晴天的總日照。</p>
   <p><b>太陽</b>:依台灣緯度和房子座向算出太陽位置,可以選日期和時間看光影,也能把陽光關掉。</p>
   <p><b>量測</b>:點兩個位置顯示距離(公尺)。</p>
   <p><b>參照物</b>:175 公分人形、4.6 公尺轎車、樹。</p>
@@ -80,7 +80,7 @@ button.on{background:var(--acc);color:#fff}
   <div class="row"><span class="lab">時間</span><input id="sunT" type="range" min="300" max="1260" step="5"></div>
   <div class="row" style="margin-left:42px"><button id="sunPlay">▶ 播一天</button><button data-t="now">現在</button></div>
   <div id="sunInfo"></div>
-  <div class="row"><button id="beamOn" class="on">天井光束 開</button><button id="atrDay">天井整天統計</button></div>
+  <div class="row"><button id="beamOn">標出天井落點</button><button id="atrDay">天井整天統計</button></div>
   <div id="atrInfo" style="color:#7a4b12"></div>
   <div id="atrDayInfo" style="font-size:12.5px;color:#444"></div>
 </div>
@@ -477,7 +477,7 @@ function applySun() {
 }
 function sunEdit(fn) { if (dusk) $('#bDusk').click(); fn(); applySun(); }
 $('#bSun').onclick = () => { const v = $('#sunp').style.display !== 'block'; $('#sunp').style.display = v ? 'block' : 'none'; $('#bSun').classList.toggle('on', v); if (v) $('#card').style.display = 'none'; };
-$('#beamOn').onclick = () => { beamOn = !beamOn; $('#beamOn').classList.toggle('on', beamOn); $('#beamOn').textContent = beamOn ? '天井光束 開' : '天井光束 關'; updateBeam(); };
+$('#beamOn').onclick = () => { beamOn = !beamOn; $('#beamOn').classList.toggle('on', beamOn);  updateBeam(); };
 $('#atrDay').onclick = () => {
   $('#atrDayInfo').textContent = '計算中…';
   setTimeout(() => {
@@ -539,18 +539,15 @@ function atriumDay(day, n = 12, step = 10) {
 }
 // visible light shaft: one faint additive line per sunbeam sample, from the skylight to where it lands
 const beamG = new THREE.Group(); scene.add(beamG);
-const beamM = new THREE.LineBasicMaterial({color: 0xfff2c8, transparent: true, opacity: .16, blending: THREE.AdditiveBlending, depthWrite: false});
-const patchM = new THREE.MeshBasicMaterial({color: 0xffe9a8, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2});
-let beamOn = true, lastBeam = null;
+const patchM = new THREE.MeshBasicMaterial({color: 0xf2b134, transparent: true, opacity: .45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2});   // plain marker, no glow
+let beamOn = false, lastBeam = null;
 function updateBeam() {
   beamG.clear(); lastBeam = null;
-  if (!beamOn || !sunS.on || dusk) { $('#atrInfo').textContent = ''; return; }
+  if (!sunS.on || dusk) { $('#atrInfo').textContent = ''; return; }
   const b = lastBeam = atriumBeam(sunS.day, Math.round(sunS.min), 24);
-  const pts = []; for (const [a, c] of b.rays) pts.push(a, c);
-  if (pts.length) beamG.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), beamM));
   // glow squares where the beam lands, so the patch reads clearly even on small screens
   const cw = (SKY_W.x1 - SKY_W.x0) / 24, q = [];
-  for (const [, c, kind] of b.rays) if (kind !== 'wall') { const g = new THREE.PlaneGeometry(cw * 1.05, cw * 1.05); g.rotateX(-Math.PI / 2); g.translate(c.x, c.y + .012, c.z); q.push(g); }
+  if (beamOn) for (const [, c, kind] of b.rays) if (kind !== 'wall') { const g = new THREE.PlaneGeometry(cw * 1.05, cw * 1.05); g.rotateX(-Math.PI / 2); g.translate(c.x, c.y + .012, c.z); q.push(g); }
   if (q.length) beamG.add(new THREE.Mesh(mergeGeometries(q), patchM));
   const fl = [1, 2, 3].filter(f => b.floor[f] > .05).map(f => `${f}F 地板 ${b.floor[f].toFixed(1)} m²`).join('、');
   $('#atrInfo').textContent = b.alt <= 0 ? '' : b.entering < .05 ? '天井：此刻陽光照不進天窗' :
