@@ -67,6 +67,7 @@ button.on{background:var(--acc);color:#fff}
   <p><b>第一人稱</b>:眼睛高度 163 公分(約 175 公分男生平視)。電腦用 W A S D 或方向鍵走、滑鼠看、Shift 跑、Esc 離開;手機左下拖曳走路、右半邊拖曳轉頭。可以走樓梯上下樓,牆和家具會擋住你,樓梯井和天井有欄杆。</p>
   <p><b>開關門</b>:每扇門都能開關,方向照平面圖。第一人稱時對著門按 E(或點一下畫面、手機按「開/關門」);一般檢視時直接點門。關著的門走不過去。</p>
   <p><b>樓層</b>:1F、2F、3F、4F、屋頂各自按一下開或關,可以自由疊著看;「全部」一次打開。</p>
+  <p><b>天井光束</b>:太陽面板裡打開後,會畫出從屋頂天窗照進來的陽光和落點,並顯示此刻照到幾 m²、多亮;「天井整天統計」算當天晴天的總日照。</p>
   <p><b>太陽</b>:依台灣緯度和房子座向算出太陽位置,可以選日期和時間看光影,也能把陽光關掉。</p>
   <p><b>量測</b>:點兩個位置顯示距離(公尺)。</p>
   <p><b>參照物</b>:175 公分人形、4.6 公尺轎車、樹。</p>
@@ -79,6 +80,9 @@ button.on{background:var(--acc);color:#fff}
   <div class="row"><span class="lab">時間</span><input id="sunT" type="range" min="300" max="1260" step="5"></div>
   <div class="row" style="margin-left:42px"><button id="sunPlay">▶ 播一天</button><button data-t="now">現在</button></div>
   <div id="sunInfo"></div>
+  <div class="row"><button id="beamOn" class="on">天井光束 開</button><button id="atrDay">天井整天統計</button></div>
+  <div id="atrInfo" style="color:#7a4b12"></div>
+  <div id="atrDayInfo" style="font-size:12.5px;color:#444"></div>
 </div>
 <div id="hint"></div><div id="cross"></div><div id="hud"></div><div id="joy"><i></i></div><button id="bDoorT">開/關門</button>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/examples/jsm/":"./lib/jsm/"}}</script>
@@ -93,7 +97,8 @@ import {GTAOPass} from './lib/jsm/postprocessing/GTAOPass.js';
 import {UnrealBloomPass} from './lib/jsm/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from './lib/jsm/postprocessing/OutputPass.js';
 import {Sky} from './lib/jsm/objects/Sky.js';
-import {WebGLPathTracer, GradientEquirectTexture} from './lib/pathtracer.bundle.js';
+import {WebGLPathTracer, GradientEquirectTexture, computeBoundsTree, acceleratedRaycast} from './lib/pathtracer.bundle.js';
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree; THREE.Mesh.prototype.raycast = acceleratedRaycast;   // BVH: fast collision and sunlight tracing
 {
 const $ = s => document.querySelector(s);
 const hud = $('#hud'), hint = $('#hint');
@@ -432,7 +437,7 @@ $('#bDusk').onclick = () => {
   M.led.emissiveIntensity = dusk ? 14 : 1.2;
   warm.forEach(l => l.intensity = dusk ? 14 : 0);
   bloom.strength = dusk ? .7 : .15;
-  if (!dusk) applySun();
+  if (!dusk) applySun(); else updateBeam();
   for (const g of [M.glass, M.doorglass]) { g.emissive.set(dusk ? 0xffbf73 : 0x000000); g.emissiveIntensity = dusk ? .7 : 0; g.opacity = dusk ? .85 : (g === M.glass ? .72 : .62); }
 };
 
@@ -454,7 +459,7 @@ function sunPos(day, min) {   // NOAA approximation -> [altitude deg, azimuth de
 const compass = a => ['北', '東北', '東', '東南', '南', '西南', '西', '西北'][Math.round(a / 45) % 8];
 const fmtDate = d => { const t = new Date(Date.UTC(2026, 0, d)); return `${t.getUTCMonth() + 1} 月 ${t.getUTCDate()} 日`; };
 const fmtTime = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-let ptRestart = 0;
+let ptRestart = 0, beamT = 0, beamLast = 0;
 function applySun() {
   const [alt, az] = sunPos(sunS.day, sunS.min), a = alt * Math.PI / 180, z = az * Math.PI / 180;
   const dir = new THREE.Vector3(Math.cos(a) * Math.cos(z), Math.sin(a), Math.cos(a) * Math.sin(z));
@@ -467,10 +472,21 @@ function applySun() {
   sun.visible = sunS.on && alt > -1;
   sun.intensity = 3.6 * k; sun.color.setRGB(1, .95 - .25 * low, .86 - .42 * low);
   envBase = .12 + .33 * THREE.MathUtils.smoothstep(alt, -6, 15);
+  if (sunS.play) { if (performance.now() - beamLast > 400) { beamLast = performance.now(); updateBeam(); } } else { clearTimeout(beamT); beamT = setTimeout(updateBeam, 120); }
   if (photo && pt) { clearTimeout(ptRestart); ptRestart = setTimeout(() => { setPhoto(false); setPhoto(true); }, 300); }
 }
 function sunEdit(fn) { if (dusk) $('#bDusk').click(); fn(); applySun(); }
 $('#bSun').onclick = () => { const v = $('#sunp').style.display !== 'block'; $('#sunp').style.display = v ? 'block' : 'none'; $('#bSun').classList.toggle('on', v); if (v) $('#card').style.display = 'none'; };
+$('#beamOn').onclick = () => { beamOn = !beamOn; $('#beamOn').classList.toggle('on', beamOn); $('#beamOn').textContent = beamOn ? '天井光束 開' : '天井光束 關'; updateBeam(); };
+$('#atrDay').onclick = () => {
+  $('#atrDayInfo').textContent = '計算中…';
+  setTimeout(() => {
+    const r = atriumDay(sunS.day);
+    $('#atrDayInfo').innerHTML = `${fmtDate(sunS.day)} 整天(晴天):天窗進來的直射陽光約 ${(r.Wh / 1000).toFixed(1)} 度(kWh)。` +
+      (r.min1F ? `直射到 1F 地板約 ${r.min1F} 分鐘(${fmtTime(r.first)}–${fmtTime(r.last + 10)}),最大光斑 ${r.peakArea1F.toFixed(1)} m² 在 ${fmtTime(r.peakT)}。` : '這天陽光照不到 1F 地板,只照到天井牆面和 2F、3F。') +
+      ` 落在 2F 地板 ${(r.floorWh[2] / 1000).toFixed(2)} 度、3F 地板 ${(r.floorWh[3] / 1000).toFixed(2)} 度,其餘打在牆上反射下去。`;
+  }, 30);
+};
 $('#sunX').onclick = () => $('#bSun').click();
 $('#sunOn').onclick = () => { sunS.on = !sunS.on; $('#sunOn').classList.toggle('on', sunS.on); $('#sunOn').textContent = sunS.on ? '陽光 開' : '陽光 關'; applySun(); if (photo && pt) { setPhoto(false); setPhoto(true); } };
 $('#sunDay').oninput = e => sunEdit(() => sunS.day = +e.target.value);
@@ -479,7 +495,68 @@ document.querySelectorAll('#sunp [data-d]').forEach(b => b.onclick = () => sunEd
 document.querySelector('#sunp [data-t]').onclick = () => sunEdit(() => { const tw = new Date(Date.now() + 8 * 3600e3); sunS.min = tw.getUTCHours() * 60 + tw.getUTCMinutes(); });
 $('#sunPlay').onclick = () => { sunS.play = !sunS.play; $('#sunPlay').classList.toggle('on', sunS.play); $('#sunPlay').textContent = sunS.play ? '❚❚ 暫停' : '▶ 播一天'; if (sunS.play) sunEdit(() => { if (sunS.min >= 1140) sunS.min = 330; }); };
 function tickSun(dt) { if (!sunS.play) return; sunS.min += dt * 60; if (sunS.min > 1170) { sunS.min = 1170; $('#sunPlay').click(); } sunS.min = Math.round(sunS.min * 10) / 10; applySun(); }
+for (const m of solids) if (!m.geometry.boundsTree) m.geometry.computeBoundsTree();
 applySun();
+
+// ---- atrium daylight: trace the sun through the roof skylight with the real geometry ----
+const SKY_W = {x0: (805 - 200) * .01025, x1: (975 - 200) * .01025, z0: (585 - 88) * .01025, z1: (810 - 88) * .01025, y: FL[4] + .64};
+const TAU = .75;                                   // clear skylight glass transmittance
+const LUM = 100;                                   // lm per W of sunlight
+const dni = alt => { if (alt <= 0) return 0; const am = 1 / (Math.sin(alt * Math.PI / 180) + .50572 * Math.pow(alt + 6.07995, -1.6364)); return 1353 * Math.pow(.7, Math.pow(am, .678)) * .85; };
+const aRay = new THREE.Raycaster(); aRay.firstHitOnly = true; aRay.layers.enableAll();   // hidden floors still count: this is the real house
+const opaque = () => solids.filter(m => m.material !== M.glass && m.material !== M.rail && m.material !== M.doorglass && m.material !== M.led);
+function floorOf(y) { let best = 0, bd = 9; for (const f of [1, 2, 3, 4]) { const d = Math.abs(y - FL[f]); if (d < bd) { bd = d; best = f; } } return bd < .08 ? best : 0; }
+function atriumBeam(day, min, n = 24) {
+  const [alt, az] = sunPos(day, min), out = {alt, az, rays: [], floor: {1: 0, 2: 0, 3: 0, 4: 0}, furn: 0, wall: 0, entering: 0, W: 0, E: 0, lux: 0};
+  if (alt <= 0) return out;
+  const a = alt * Math.PI / 180, z = az * Math.PI / 180, up = new THREE.Vector3(Math.cos(a) * Math.cos(z), Math.sin(a), Math.cos(a) * Math.sin(z)), dn = up.clone().negate();
+  const occ = opaque(), nz = Math.round(n * (SKY_W.z1 - SKY_W.z0) / (SKY_W.x1 - SKY_W.x0)), cell = (SKY_W.x1 - SKY_W.x0) * (SKY_W.z1 - SKY_W.z0) / (n * nz);
+  const E = dni(alt) * Math.sin(a) * TAU;          // W per m2 of horizontal skylight, after the glass
+  const p = new THREE.Vector3(), nrm = new THREE.Vector3();
+  for (let i = 0; i < n; i++) for (let j = 0; j < nz; j++) {
+    p.set(SKY_W.x0 + (i + .5) / n * (SKY_W.x1 - SKY_W.x0), SKY_W.y + .02, SKY_W.z0 + (j + .5) / nz * (SKY_W.z1 - SKY_W.z0));
+    aRay.set(p, up); aRay.far = 80; if (aRay.intersectObjects(occ, false).length) continue;      // roof edge shades this part
+    out.entering += cell;
+    aRay.set(p.clone().addScaledVector(dn, .1), dn); aRay.far = 40;
+    const h = aRay.intersectObjects(occ, false)[0]; if (!h) continue;
+    nrm.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+    let kind = 'wall', f = 0;
+    if (nrm.y > .7) { f = floorOf(h.point.y); if (f) { kind = 'floor'; out.floor[f] += cell; } else { kind = 'furn'; out.furn += cell; } } else out.wall += cell;
+    out.rays.push([p.clone(), h.point.clone(), kind, f]);
+  }
+  out.E = E; out.W = E * out.entering; out.lux = E * LUM;      // lux inside a sunlit patch on a horizontal floor
+  return out;
+}
+function atriumDay(day, n = 12, step = 10) {
+  const r = {min1F: 0, first: null, last: null, Wh: 0, Wh1F: 0, peakLux: 0, peakArea1F: 0, peakT: 0, floorWh: {1: 0, 2: 0, 3: 0}};
+  for (let m = 330; m <= 1110; m += step) {
+    const b = atriumBeam(day, m, n), h = step / 60;
+    r.Wh += b.W * h;
+    for (const f of [1, 2, 3]) r.floorWh[f] += b.E * b.floor[f] * h;
+    if (b.floor[1] > .05) { r.min1F += step; r.first ??= m; r.last = m; if (b.floor[1] > r.peakArea1F) { r.peakArea1F = b.floor[1]; r.peakT = m; r.peakLux = b.lux; } }
+  }
+  r.Wh1F = r.floorWh[1]; return r;
+}
+// visible light shaft: one faint additive line per sunbeam sample, from the skylight to where it lands
+const beamG = new THREE.Group(); scene.add(beamG);
+const beamM = new THREE.LineBasicMaterial({color: 0xfff2c8, transparent: true, opacity: .16, blending: THREE.AdditiveBlending, depthWrite: false});
+const patchM = new THREE.MeshBasicMaterial({color: 0xffe9a8, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2});
+let beamOn = true, lastBeam = null;
+function updateBeam() {
+  beamG.clear(); lastBeam = null;
+  if (!beamOn || !sunS.on || dusk) { $('#atrInfo').textContent = ''; return; }
+  const b = lastBeam = atriumBeam(sunS.day, Math.round(sunS.min), 24);
+  const pts = []; for (const [a, c] of b.rays) pts.push(a, c);
+  if (pts.length) beamG.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), beamM));
+  // glow squares where the beam lands, so the patch reads clearly even on small screens
+  const cw = (SKY_W.x1 - SKY_W.x0) / 24, q = [];
+  for (const [, c, kind] of b.rays) if (kind !== 'wall') { const g = new THREE.PlaneGeometry(cw * 1.05, cw * 1.05); g.rotateX(-Math.PI / 2); g.translate(c.x, c.y + .012, c.z); q.push(g); }
+  if (q.length) beamG.add(new THREE.Mesh(mergeGeometries(q), patchM));
+  const fl = [1, 2, 3].filter(f => b.floor[f] > .05).map(f => `${f}F 地板 ${b.floor[f].toFixed(1)} m²`).join('、');
+  $('#atrInfo').textContent = b.alt <= 0 ? '' : b.entering < .05 ? '天井：此刻陽光照不進天窗' :
+    `天井：此刻陽光從天窗照進約 ${b.entering.toFixed(1)} m²` + (fl ? `,落在 ${fl}(光斑內約 ${Math.round(b.lux / 1000)} 千勒克斯)` : ',全打在天井牆面上,沒有照到地板') ;
+}
+// keep beam groups in step with the floors being shown: lines from hidden floors are still drawn (they are light, not walls)
 
 // ---- labels ----
 function label(text, color = 0x1d2327, h = 0.55) {
@@ -681,7 +758,7 @@ function stepFP(dt) {
 function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 showFloors(); hud.textContent = hudText();
-window.__labels = data.labels; window.dbg = {scene, doors, solids, M, THREE,  setDoor, animDoors, stepFP, keys, fpDoor, setPitch: v => pitch = v, enterFP, exitFP, camera, setPhoto, pt: () => pt, hideTags: () => { tag.visible = false; northTag.visible = false; tag.scale.set(0, 0, 0); }, feet, setYaw: v => yaw = v, view: (p, t) => { stopSpin(); camera.position.set(...p); orbit.target.set(...t); orbit.update(); }};
+window.__labels = data.labels; window.dbg = {atriumBeam: (...a) => atriumBeam(...a), atriumDay: (...a) => atriumDay(...a), sunPos: (...a) => sunPos(...a), scene, doors, solids, M, THREE,  setDoor, animDoors, stepFP, keys, fpDoor, setPitch: v => pitch = v, enterFP, exitFP, camera, setPhoto, pt: () => pt, hideTags: () => { tag.visible = false; northTag.visible = false; tag.scale.set(0, 0, 0); }, feet, setYaw: v => yaw = v, view: (p, t) => { stopSpin(); camera.position.set(...p); orbit.target.set(...t); orbit.update(); }};
 const upV = new THREE.Vector3(0, 1, 0), hemiL = scene.children.find(o => o.isHemisphereLight); let indoorT = 0, indoorNow = false;
 const shadowRT = new THREE.WebGLRenderTarget(1, 1);   // tiny pass that only refreshes the sun's shadow map
 const clock = new THREE.Clock(); let hudT = 0;
